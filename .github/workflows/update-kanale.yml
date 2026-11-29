@@ -1,0 +1,44 @@
+name: Update kanale playlist
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # every day at 04:17 UTC
+  workflow_dispatch: # allows a manual "Run workflow" button
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-kanale
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download playlist
+        env:
+          PLAYLIST_URL: ${{ secrets.PLAYLIST_URL }}
+        run: python scripts/download_playlist.py
+
+      - name: Remove movies/series and adult channels
+        run: python scripts/filter_playlist.py
+
+      - name: Commit kanale.m3u if it changed
+        run: |
+          if git diff --quiet -- kanale.m3u; then
+            echo "kanale.m3u unchanged - nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add kanale.m3u
+          git commit -m "Update kanale.m3u ($(date -u +%Y-%m-%d))"
+          git push
